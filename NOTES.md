@@ -434,3 +434,114 @@ Update your application's configuration
 >>> Refuge des Bestioles : 30 places
 
 /actuator/beans renvoie bien une erreur 404.
+
+
+# TP 4
+## 1.
+
+7 dépendances ajoutées au pom.xml :
+
+| Dépendance | Scope | Case cochée |
+|---|---|---|
+| spring-boot-starter-data-jpa | compile | Spring Data JPA |
+| spring-boot-starter-data-jpa-test | test | Spring Data JPA |
+| spring-boot-starter-flyway | compile | Flyway Migration |
+| spring-boot-starter-flyway-test | test | Flyway Migration |
+| flyway-mysql | compile | Flyway Migration (ajoutée car combinée à MariaDB Driver) |
+| mariadb-java-client | runtime | MariaDB Driver |
+| spring-boot-docker-compose | runtime (optional) | Docker Compose Support |
+
+
+## 2. compose.yaml
+compose.yaml écrit à la racine avec l'image `mariadb:12.3` (pas `latest`) et le port `'3306'` sans port hôte, donc Docker en choisit un au hasard.
+
+## 3. application.yaml
+```
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    show-sql: true
+```
+Ni URL, ni user, ni mot de passe : c'est Docker Compose Support qui les donne à Spring.
+
+## 4. Lecture de V1
+Colonnes qui acceptent NULL :
+- `animal.color`
+- `person.age`
+
+(`person.active` a un DEFAULT 1 mais elle est NOT NULL.)
+
+Les deux tables qui n'auront pas d'entité : `person_animals` et `person_role` (tables de jointure, mappées par des @ManyToMany).
+
+## 5. Premier démarrage
+Prédiction : Oui l'application va démarrer car validate compare seulement les entités avec la base, et il n'y en a aucune donc rien à comparer.
+
+Piège : au tout premier lancement ça a planté, l'image venait d'être téléchargée et MariaDB s'initialisait encore quand Flyway s'est connecté :
+```
+Unable to obtain connection from database: Could not connect to 127.0.0.1:51188 : unexpected end of stream, read 0 bytes from 4 (socket was closed by server)
+```
+Relancé une 2ème fois, ça passe :
+```
+2026-12-03T23:01:01.112+01:00  INFO 14812 --- [bestioles] [utReader-stderr] o.s.boot.docker.compose.core.DockerCli   :  Container bestioles-mariadb-1 Starting 
+2026-12-03T23:01:01.723+01:00  INFO 14812 --- [bestioles] [utReader-stderr] o.s.boot.docker.compose.core.DockerCli   :  Container bestioles-mariadb-1 Started 
+2026-12-03T23:01:01.742+01:00  INFO 14812 --- [bestioles] [utReader-stderr] o.s.boot.docker.compose.core.DockerCli   :  Container bestioles-mariadb-1 Waiting 
+2026-12-03T23:01:02.263+01:00  INFO 14812 --- [bestioles] [utReader-stderr] o.s.boot.docker.compose.core.DockerCli   :  Container bestioles-mariadb-1 Healthy 
+2026-12-03T23:01:07.570+01:00  INFO 14812 --- [bestioles] [  restartedMain] org.flywaydb.core.FlywayExecutor         : Database: jdbc:mariadb://127.0.0.1:51222/bestioles?user=bestioles&password=******** (MariaDB 12.3)
+2026-12-03T23:01:07.638+01:00  WARN 14812 --- [bestioles] [  restartedMain] o.f.c.internal.database.base.Database    : Using MariaDB 12.3 which is newer than the version Flyway has been verified with. The latest verified version of MariaDB is 11.7.
+2026-12-03T23:01:07.672+01:00  INFO 14812 --- [bestioles] [  restartedMain] o.f.c.i.s.JdbcTableSchemaHistory         : Schema history table `bestioles`.`flyway_schema_history` does not exist yet
+2026-12-03T23:01:07.678+01:00  INFO 14812 --- [bestioles] [  restartedMain] o.f.core.internal.command.DbValidate     : Successfully validated 2 migrations (execution time 00:00.024s)
+2026-12-03T23:01:07.697+01:00  INFO 14812 --- [bestioles] [  restartedMain] o.f.c.i.s.JdbcTableSchemaHistory         : Creating Schema History table `bestioles`.`flyway_schema_history` ...
+2026-12-03T23:01:08.277+01:00  INFO 14812 --- [bestioles] [  restartedMain] o.f.core.internal.command.DbMigrate      : Current version of schema `bestioles`: << Empty Schema >>
+2026-12-03T23:01:08.332+01:00  INFO 14812 --- [bestioles] [  restartedMain] o.f.core.internal.command.DbMigrate      : Migrating schema `bestioles` to version "1 - schema"
+2026-12-03T23:01:09.115+01:00  INFO 14812 --- [bestioles] [  restartedMain] o.f.core.internal.command.DbMigrate      : Migrating schema `bestioles` to version "2 - donnees"
+2026-12-03T23:01:09.168+01:00  INFO 14812 --- [bestioles] [  restartedMain] o.f.core.internal.command.DbMigrate      : Successfully applied 2 migrations to schema `bestioles`, now at version v2 (execution time 00:00.791s)
+2026-12-03T23:01:12.053+01:00  INFO 14812 --- [bestioles] [  restartedMain] o.sebsy.bestioles.BestiolesApplication   : Started BestiolesApplication in 15.04 seconds (process running for 15.752)
+```
+
+## 6. Les entités
+Species : acceptée du premier coup.
+
+Animal (+ Sex) : acceptée du premier coup. `@Enumerated(EnumType.STRING)` pour que M/F soit stocké en lettre et pas en numéro.
+
+Person : 2 refus. J'avais mis les noms Java (firstName, lastName, password) et Hibernate cherche first_name, last_name, password :
+```
+Schema validation: missing column [first_name] in table [person]
+```
+Corrigé avec `@Column(name = "firstname")` et `@Column(name = "lastname")`. Validate s'arrête à la première erreur, donc la suivante n'apparait qu'au démarrage d'après :
+```
+Schema validation: missing column [password] in table [person]
+```
+Corrigé avec `@Column(name = "mdp")`.
+
+Role : acceptée du premier coup.
+```
+2026-12-03T23:04:41.059+01:00  INFO 23832 --- [bestioles] [  restartedMain] o.f.core.internal.command.DbMigrate      : Schema `bestioles` is up to date. No migration necessary.
+2026-12-03T23:04:44.300+01:00  INFO 23832 --- [bestioles] [  restartedMain] o.sebsy.bestioles.BestiolesApplication   : Started BestiolesApplication in 9.952 seconds (process running for 10.644)
+```
+
+## 7. mvnw verify
+1er essai :
+```
+[ERROR] Tests run: 2, Failures: 0, Errors: 1, Skipped: 0
+[ERROR] BUILD FAILURE
+```
+```
+Failed to configure a DataSource: 'url' attribute is not specified and no embedded datasource could be configured.
+```
+Cause : pendant les tests, Docker Compose Support ne démarre pas la base par défaut (`spring.docker.compose.skip.in-tests=true`), donc contextLoads n'a aucune DataSource.
+
+Corrigé sur le test (sans le supprimer) : `@SpringBootTest(properties = "spring.docker.compose.skip.in-tests=false")`.
+```
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+```
+
+## 8. Faire refuser validate
+Prédiction : L'application ne va pas démarrer car la colonne couleur n'existe pas dans la table animal.
+```
+Schema validation: missing column [couleur] in table [animal]
+```
+Remis sur `color`.
+
