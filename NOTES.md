@@ -351,3 +351,86 @@ la position ligne:colonne (13:19), corresponds à la position de capaciteMax et 
 2. `BESTIOLES_REFUGE_CAPACITEMAX=12`: écrase le profil (3).
 3. `application-dev.yaml`: écrase le fichier de base (2).
 4. `application.yaml` : utilisé quand rien d'autre ne le redéfinit (1).
+
+## Approfondissement 
+
+## 6. 
+Prédiction : Capacité max vas retourner une erreur car c'es un int.
+
+***************************
+APPLICATION FAILED TO START
+***************************
+
+Description:
+
+Failed to bind properties under 'bestioles.refuge.capacite-max' to int:
+
+    Property: bestioles.refuge.capacite-max
+    Value: "trente"
+    Origin: class path resource [application.yaml] - 8:19
+    Reason: failed to convert java.lang.String to @jakarta.validation.constraints.Min @jakarta.validation.constraints.Max int (caused by java.lang.NumberFormatException: For input string: "trente")
+
+Ici, la ligne property renvoie : bestioles.refuge.capacite-max alors que dans le bloc précédent, il renvoyait bestioles.refuge.capacite-Max. 
+Max ne possède plus de majuscule.
+
+## 7.
+Le 6ème lancement seras au dessus du 1er et du 2ème car on déclare déjà le profil dev.
+
+>>>Refuge (dev) : 5 places
+
+
+## 8. ConsoleNotifier
+Prédiction : 
+adoptionService : consoleNotifier, emailNotifier, clock
+rappelService : consoleNotifier, smsService
+alerteService : consoleNotifier, emailNotifier, smsNotifier
+
+"adoptionService":{"aliases":[],"dependencies":["emailNotifier","clock"],
+"rappelService":{"aliases":[],"dependencies":["smsNotifier"],
+"alerteService":{"aliases":[],"dependencies":["consoleNotifier","emailNotifier","smsNotifier"],
+
+## 9.
+On ajoute @Profile("!dev") pour éviter que des email soient envoyé lorsqu'on est sur le profil de dev.
+
+Dépendance en dev :
+"alerteService":{"aliases":[],"dependencies":["consoleNotifier","smsNotifier"]
+"rappelService":{"aliases":[],"dependencies":["smsNotifier"]
+"adoptionService":{"aliases":[],"dependencies":["consoleNotifier","clock"]
+
+Dépendance normal :
+"alerteService":{"aliases":[],"dependencies":["emailNotifier","smsNotifier"]
+"rappelService":{"aliases":[],"dependencies":["smsNotifier"]
+"adoptionService":{"aliases":[],"dependencies":["emailNotifier","clock"]
+
+
+## 10. EmailNotifier signé
+EmailNotifier reçoit RefugeProperties par constructeur.
+
+"emailNotifier":{"aliases":[],"dependencies":["bestioles.refuge-org.sebsy.bestioles.config.RefugeProperties"]
+
+## 11.
+application-prod.yaml : `bestioles.refuge.email-contact: ${BESTIOLES_CONTACT_EMAIL}`.
+
+Prédiction : L'application ne vas pas vouloir build en prod si la variable n'est pas définie.
+
+***************************
+APPLICATION FAILED TO START
+***************************
+
+Description:
+
+Binding to target org.sebsy.bestioles.config.RefugeProperties failed:
+
+    Property: bestioles.refuge.emailContact
+    Value: "${BESTIOLES_CONTACT_EMAIL}"
+    Origin: class path resource [application-prod.yaml] from bestioles-0.0.1-SNAPSHOT.jar - 3:20
+    Reason: doit être une adresse électronique syntaxiquement correcte
+
+
+Action:
+
+Update your application's configuration
+
+>>> Refuge des Bestioles : 30 places
+
+/actuator/beans renvoie bien une erreur 404.
