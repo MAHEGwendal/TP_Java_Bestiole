@@ -167,3 +167,123 @@ EmailNotifier est @Primary, donc c'est lui qui est injecté pour le paramètre
 ### Liste réelle
 "adoptionService": {"dependencies": ["emailNotifier", "clock"], "type": "org.sebsy.bestioles.service.AdoptionService"}
 
+## Approfondissement
+
+## 5. ServiceTest
+Je pense qu'il va donner la date  01/01/2027 car il sera 00h30 à Paris.
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.878 s -- in org.sebsy.bestioles.BestiolesApplicationTests
+[INFO] Running org.sebsy.bestioles.service.AdoptionServiceTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.009 s -- in org.sebsy.bestioles.service.AdoptionServiceTest
+[INFO]
+[INFO] Results:
+[INFO]
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+
+## 8.
+Prédiction : Aucun .jar ne seras produit car le projet ne va plus compiler.
+[ERROR] Errors:
+[ERROR]   BestiolesApplicationTests.contextLoads » IllegalState Failed to load ApplicationContext for [WebMergedContextConfiguration@22da2fe6 testClass = org.sebsy.bestioles.BestiolesApplicationTests, locations = [], classes = [org.sebsy.bestioles.BestiolesApplication], contextInitializerClasses = [], activeProfiles = [], propertySourceDescriptors = [], propertySourceProperties = ["org.springframework.boot.test.context.SpringBootTestContextBootstrapper=true"], contextCustomizers = [org.springframework.boot.test.context.PropertyMappingContextCustomizer@0, org.springframework.boot.test.context.filter.ExcludeFilterContextCustomizer@6d304f9d, org.springframework.boot.test.json.DuplicateJsonObjectContextCustomizerFactory$DuplicateJsonObjectContextCustomizer@192d74fb, org.springframework.boot.test.autoconfigure.OnFailureConditionReportContextCustomizerFactory$OnFailureConditionReportContextCustomizer@27953a83, org.springframework.test.context.support.DynamicPropertiesContextCustomizer@0, org.springframework.boot.micrometer.metrics.test.autoconfigure.MetricsContextCustomizerFactory$DisableMetricsExportContextCustomizer@1f, org.springframework.boot.webmvc.test.autoconfigure.WebDriverContextCustomizer@239b0f9d, org.springframework.boot.web.server.context.SpringBootTestRandomPortContextCustomizer@1eb6749b, org.springframework.boot.test.context.SpringBootTestAnnotation@e8323ef0], resourceBasePath = "src/main/webapp", contextLoader = org.springframework.boot.test.context.SpringBootContextLoader, parent = null]
+
+## 9. 
+    MethodParameters:
+      Name                           Flags
+      notifier
+      clock
+
+Non, -parameters n'explique pas l'erreur. La section MethodParameters est bien présente dans la classe, donc Spring connaît le nom du paramètre notifier. Mais ce nom ne correspond à aucun des 2 beans, donc le repli ne peut rien départager.
+
+## 12.
+Prédiction : 
+dependencies de SMSService : ["smsNotifier"]
+dependencies de AlerteService : ["emailNotifier","smsNotifier"]
+
+"alerteService":{"aliases":[],"dependencies":["emailNotifier","smsNotifier"]
+"rappelService":{"aliases":[],"dependencies":["smsNotifier"]
+
+
+## 14. 
+Description:
+
+The dependencies of some of the beans in the application context form a cycle:
+
+┌─────┐
+|  chenil defined in file [C:\Bureau\Sup de Vinci\D41 - JAVA\bestioles\target\classes\org\sebsy\bestioles\cycle\Chenil.class]
+?     ?
+|  soigneur defined in file [C:\Bureau\Sup de Vinci\D41 - JAVA\bestioles\target\classes\org\sebsy\bestioles\cycle\Soigneur.class]
+└─────┘
+
+## 15.
+Prédiction:
+L'application ne va pas start car les deux beans s'injectent par constructeur, donc aucun objet n'existe à donner en avance à l'autre, et la propriété ne casse pas le cycle.
+
+Action:
+
+Despite circular references being allowed, the dependency cycle between beans could not be broken. Update your application to remove the dependency cycle.
+## 13.
+Prédiction : le démarrage échoue, chenil a besoin de soigneur qui a besoin de chenil (cycle par constructeur).
+
+```
+***************************
+APPLICATION FAILED TO START
+***************************
+
+Description:
+
+The dependencies of some of the beans in the application context form a cycle:
+
+┌─────┐
+|  chenil defined in file [...\cycle\Chenil.class]
+↑     ↓
+|  soigneur defined in file [...\cycle\Soigneur.class]
+└─────┘
+
+Action:
+
+Relying upon circular references is discouraged and they are prohibited by default. Update your application to remove the dependency cycle between beans. As a last resort, it may be possible to break the cycle automatically by setting spring.main.allow-circular-references to true.
+```
+
+## 14.
+Prédiction : toujours un échec. Les deux beans s'injectent par constructeur, donc aucun objet n'existe à donner en avance à l'autre : la propriété ne casse pas le cycle.
+
+## 15.
+```
+Action:
+
+Despite circular references being allowed, the dependency cycle between beans could not be broken. Update your application to remove the dependency cycle.
+```
+Spring crée chenil, doit appeler son constructeur, qui demande soigneur, dont le constructeur demande chenil. La référence anticipée n'est enregistrée qu'après le new, or le new Chenil(...) n'a jamais eu lieu : rien à fournir. Ça ne marcherait qu'avec une injection par setter ou par champ.
+
+## 16.
+Le besoin commun (la liste des pensionnaires) part dans un bean Registre. Soigneur -> Registre, Chenil -> Registre + Soigneur.
+
+"registre": {"dependencies":[]}
+"soigneur": {"dependencies":["registre"]}
+"chenil":   {"dependencies":["registre","soigneur"]}
+
+
+
+## 18.
+Prédiction : échec au démarrage. Aucun bean ne s'appelle "SmsNotifier" (le bean s'appelle smsNotifier), donc aucun Notifier ne correspond au qualifier.
+
+```
+***************************
+APPLICATION FAILED TO START
+***************************
+
+Description:
+
+Parameter 0 of constructor in org.sebsy.bestioles.service.RappelService required a bean of type 'org.sebsy.bestioles.notif.Notifier' that could not be found.
+
+The injection point has the following annotations:
+	- @org.springframework.beans.factory.annotation.Qualifier("SmsNotifier")
+
+The following candidates were found but could not be injected:
+	- User-defined bean
+	- User-defined bean
+
+
+Action:
+
+Consider revisiting the entries above or defining a bean of type 'org.sebsy.bestioles.notif.Notifier' in your configuration.
+```
+Les 2 Notifier existent mais aucun ne porte le nom "SmsNotifier".
