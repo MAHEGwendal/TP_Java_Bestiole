@@ -111,3 +111,59 @@ Main-Class indique à Java de démarrer le lanceur de Spring Boot pour charger l
 2026-12-02T15:19:14.490+01:00  INFO 30424 --- [bestioles] [           main] o.sebsy.bestioles.BestiolesApplication   : Started BestiolesApplication in 2.49 seconds (process running for 3.0)
 
 Avec DevTools, l'application démarre dans restartedMain au lieu de main, ce qui montre que DevTools la relance dans un thread à part pour permettre le redémarrage à chaud, et qu'il n'est plus actif dans le jar.
+
+
+# TP 2
+
+## 3. 
+Il n'y a aucune erreur au démarrage.
+
+## 5. /actuator/beans
+
+adoptionService :
+- "dependencies": ["emailNotifier", "clock"]
+- "type": "org.sebsy.bestioles.service.AdoptionService"
+
+clock :
+- "dependencies": ["horlogeConfig"]
+- "type": "java.time.Clock$SystemClock"
+
+clock dépend de horlogeConfig car c'est une méthode @Bean de la classe @Configuration HorlogeConfig .
+
+## 7. 
+***************************
+APPLICATION FAILED TO START
+***************************
+
+Description:
+
+Parameter 0 of constructor in org.sebsy.bestioles.service.AdoptionService required a single bean, but 2 were found:
+        - emailNotifier: defined in file [C:\Bureau\Sup de Vinci\D41 - JAVA\bestioles\target\classes\org\sebsy\bestioles\notif\EmailNotifier.class]
+        - smsNotifier: defined in file [C:\Bureau\Sup de Vinci\D41 - JAVA\bestioles\target\classes\org\sebsy\bestioles\notif\SmsNotifier.class]
+
+This may be due to missing parameter name information
+Action:
+
+Consider marking one of the beans as @Primary, updating the consumer to accept multiple beans, or using @Qualifier to identify the bean that should be consumed
+
+Ensure that your compiler is configured to use the '-parameters' flag.
+You may need to update both your build tool settings as well as your IDE.
+(See https://github.com/spring-projects/spring-framework/wiki/Spring-Framework-6.1-Release-Notes#parameter-name-retention)
+
+Le constructeur demande un `Notifier` et deux beans (emailNotifier, smsNotifier) correspondent, sans aucun critère pour les départager. Plutôt que de choisir au hasard, Spring refuse de démarrer.
+
+Notre bloc ajoute : le chemin réel de chaque .class candidat, la ligne « This may be due to missing parameter name information » et, dans Action, le conseil de compiler avec `-parameters` (lien vers les notes de version Spring 6.1).
+
+
+## 8. Lever le conflit
+J'ai ajouté @Primary à EmailNotifier pour qu'il puisse être utilisé par défaut.
+
+2026-12-02T17:10:01.331+01:00  INFO 29988 --- [bestioles] [  restartedMain] o.sebsy.bestioles.BestiolesApplication   : Started BestiolesApplication in 7.615 seconds (process running for 9.096)
+
+## 9
+Prédiction : dependencies d'adoptionService : ["emailNotifier", "clock"]
+EmailNotifier est @Primary, donc c'est lui qui est injecté pour le paramètre 
+
+### Liste réelle
+"adoptionService": {"dependencies": ["emailNotifier", "clock"], "type": "org.sebsy.bestioles.service.AdoptionService"}
+
