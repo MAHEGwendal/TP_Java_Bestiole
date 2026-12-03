@@ -452,9 +452,6 @@ Update your application's configuration
 | spring-boot-docker-compose | runtime (optional) | Docker Compose Support |
 
 
-## 2. compose.yaml
-compose.yaml écrit à la racine avec l'image `mariadb:12.3` (pas `latest`) et le port `'3306'` sans port hôte, donc Docker en choisit un au hasard.
-
 ## 3. application.yaml
 ```
 spring:
@@ -464,25 +461,17 @@ spring:
     open-in-view: false
     show-sql: true
 ```
-Ni URL, ni user, ni mot de passe : c'est Docker Compose Support qui les donne à Spring.
 
 ## 4. Lecture de V1
 Colonnes qui acceptent NULL :
 - `animal.color`
 - `person.age`
 
-(`person.active` a un DEFAULT 1 mais elle est NOT NULL.)
-
-Les deux tables qui n'auront pas d'entité : `person_animals` et `person_role` (tables de jointure, mappées par des @ManyToMany).
+Les deux tables qui n'auront pas d'entité : `person_animals` et `person_role`.
 
 ## 5. Premier démarrage
 Prédiction : Oui l'application va démarrer car validate compare seulement les entités avec la base, et il n'y en a aucune donc rien à comparer.
 
-Piège : au tout premier lancement ça a planté, l'image venait d'être téléchargée et MariaDB s'initialisait encore quand Flyway s'est connecté :
-```
-Unable to obtain connection from database: Could not connect to 127.0.0.1:51188 : unexpected end of stream, read 0 bytes from 4 (socket was closed by server)
-```
-Relancé une 2ème fois, ça passe :
 ```
 2026-12-03T23:01:01.112+01:00  INFO 14812 --- [bestioles] [utReader-stderr] o.s.boot.docker.compose.core.DockerCli   :  Container bestioles-mariadb-1 Starting 
 2026-12-03T23:01:01.723+01:00  INFO 14812 --- [bestioles] [utReader-stderr] o.s.boot.docker.compose.core.DockerCli   :  Container bestioles-mariadb-1 Started 
@@ -543,5 +532,71 @@ Prédiction : L'application ne va pas démarrer car la colonne couleur n'existe 
 ```
 Schema validation: missing column [couleur] in table [animal]
 ```
-Remis sur `color`.
 
+## Approfondissement
+
+## 9. Où est la base ?
+1er lancement :
+```
+org.flywaydb.core.FlywayExecutor         : Database: jdbc:mariadb://127.0.0.1:64323/bestioles?user=bestioles&password=******** (MariaDB 12.3)
+```
+```
+docker compose port mariadb 3306
+0.0.0.0:64323
+```
+Après arrêt (appli + conteneur stoppé) et relance :
+```
+org.flywaydb.core.FlywayExecutor         : Database: jdbc:mariadb://127.0.0.1:64354/bestioles?user=bestioles&password=******** (MariaDB 12.3)
+```
+```
+docker compose port mariadb 3306
+0.0.0.0:64354
+```
+Le port change à chaque redémarrage du conteneur. Donc ça sert à rien de l'écrire dans application.yaml, il serait faux au prochain lancement.
+
+## 10. flyway_schema_history
+```
+version	description	checksum	installed_on	success
+1	schema	798508587	2026-12-03 22:01:09	1
+2	donnees	1985602614	2026-12-03 22:01:09	1
+```
+Premier démarrage sur ma machine : 23:01:09 (heure de Paris, +01:00). installed_on affiche 22:01:09, soit 1h d'écart.
+Le conteneur MariaDB tourne en UTC, et installed_on est rempli par la base avec son heure à elle, pas celle de Java.
+
+## 11. ddl-auto=update
+```
+Hibernate: alter table if exists animal add column couleur varchar(50)
+```
+```
+Field	Type	Null	Key	Default	Extra
+id	int(11)	NO	PRI	NULL	auto_increment
+name	varchar(50)	NO		NULL	
+sex	varchar(1)	NO		NULL	
+color	varchar(50)	YES		NULL	
+species_id	int(11)	NO	MUL	NULL	
+couleur	varchar(50)	YES		NULL	
+id	name	color	couleur
+1	Rex	Fauve	NULL
+2	Mia	Noir	NULL
+3	Caramel	Roux	NULL
+```
+En prod, update n'aurait pas renommé la colonne : il en a ajouté une nouvelle `couleur` vide, et l'application lit maintenant `couleur` donc tous les animaux auraient une couleur NULL. La base garde quand même l'ancienne colonne `color` avec les vraies données que plus personne ne lit, sans aucune erreur au démarrage.
+
+## 12. Second refus
+```
+Schema validation: wrong column type encountered in column [age] in table [person]; found [int (Types#INTEGER)], but expecting [varchar(255) (Types#VARCHAR)]
+```
+Ici la colonne existe bien, validate a comparé le type : le type SQL que Hibernate attend pour un String (varchar) avec celui de la colonne en base (int).
+
+## 13. Retour à une base vide
+```
+o.f.core.internal.command.DbMigrate      : Current version of schema `bestioles`: << Empty Schema >>
+o.f.core.internal.command.DbMigrate      : Migrating schema `bestioles` to version "1 - schema"
+o.f.core.internal.command.DbMigrate      : Migrating schema `bestioles` to version "2 - donnees"
+o.f.core.internal.command.DbMigrate      : Successfully applied 2 migrations to schema `bestioles`, now at version v2 (execution time 00:01.062s)
+o.sebsy.bestioles.BestiolesApplication   : Started BestiolesApplication in 30.291 seconds (process running for 31.021)
+```
+```
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+```
