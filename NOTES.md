@@ -287,3 +287,67 @@ Action:
 Consider revisiting the entries above or defining a bean of type 'org.sebsy.bestioles.notif.Notifier' in your configuration.
 ```
 Les 2 Notifier existent mais aucun ne porte le nom "SmsNotifier".
+
+
+# TP 3 
+
+## 1. 
+```<dependencies>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-validation</artifactId>
+    </dependency>
+
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-validation-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+```
+En copiant,IntelliJ m'indique qu'il manque 2 dépendances ('org.springframework.boot:spring-boot-starter-validation:4.1.3' et 'org.springframework.boot:spring-boot-starter-validation-test:4.1.3').
+validation-test à pour scope : test.
+
+## 4. AffichageRefuge
+```
+>>> Refuge des Bestioles : 30 places
+```
+
+## 5.
+Prédiction : Je pense que l'application va planter car le maximum doit être de minimum 1.
+
+***************************
+APPLICATION FAILED TO START
+***************************
+
+Description:
+
+Binding to target org.sebsy.bestioles.config.RefugeProperties failed:
+
+    Property: bestioles.refuge.capaciteMax
+    Value: "0"
+    Origin: class path resource [application.yaml] - 13:19
+    Reason: doit être supérieur ou égal à 1
+
+la position ligne:colonne (13:19), corresponds à la position de capaciteMax et du nombre qu'on doit lui donner.
+
+
+## 6. Profil dev
+`/actuator/beans` n'est exposé qu'en dev car il révèle toute les classes, dépendances, configuration, des information utile pour attaquant.
+
+
+## 12.
+| #| Lancement | Prédiction | Obtenu |
+| ------ | ------ | ------ | ------- |
+| 1| java -jar target/bestioles-0.0.1-SNAPSHOT.jar|Ne prends pas le profil Dev et affiche le message de base | Refuge des Bestioles : 30 places| 
+| 2 |idem, --spring.profiles.active=dev |Prends le profil dev et affichera Refuge (dev) et 5 places| Refuge (dev) : 5 places| 
+| 3| idem 2, avec la variable BESTIOLES_REFUGE_CAPACITEMAX=12|La capacité max va passé de 5 à 12| Refuge (dev) : 12 places|
+| 4| idem 2, --bestioles.refuge.capacite-max=7 en plus|La capacité max va passé de 5 à 7|Refuge (dev) : 7 places|
+| 5| idem 2, avec la variable à 12 et l'argument à 7|Vu que la variable est déjà modifié et que l'on vient la remofier après, la capacité max seras à 7|Refuge (dev) : 7 places|
+
+
+## 13. Ordre de priorité (de la plus forte à la plus faible)
+1. `--bestioles.refuge.capacite-max=7` : écrase la variable (5).
+2. `BESTIOLES_REFUGE_CAPACITEMAX=12`: écrase le profil (3).
+3. `application-dev.yaml`: écrase le fichier de base (2).
+4. `application.yaml` : utilisé quand rien d'autre ne le redéfinit (1).
