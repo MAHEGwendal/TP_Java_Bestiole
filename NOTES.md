@@ -600,3 +600,71 @@ o.sebsy.bestioles.BestiolesApplication   : Started BestiolesApplication in 30.29
 [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
 [INFO] BUILD SUCCESS
 ```
+
+
+# TP 5
+
+## 1.Création des Repository
+Exemple de AnimalRepository : 
+```
+package org.sebsy.bestioles.repository;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface AnimalRepository extends JpaRepository {
+}
+```
+
+## 2. DemoRequetes
+```
+Hibernate: select s1_0.id,s1_0.common_name,s1_0.latin_name from species s1_0 where s1_0.common_name=? limit ?
+>>> findFirstByCommonName(Chien) = Optional[Species{id=2, commonName='Chien'}]
+```
+
+## 3. 
+| Repository | La question | Arguments | Ligne d'appel | Résultat | 
+|------------|-------------|-----------|---------------| -------------- |
+| Species | la première espèce dont le nom commun vaut… | Chat | speciesRepository.findFirstByCommonName("Chat")|findFirstByCommonName(Chat) = Optional[Species{id=1, commonName='Chat'}]|
+| Species | les espèces dont le nom latin contient…, sans tenir compte de la casse | LUPUS | speciesRepository.findByLatinNameContainingIgnoreCase("LUPUS") |findByLatinNameContainingIgnoreCase(LUPUS) = [Species{id=2, commonName='Chien'}]|
+| Person | les personnes dont le nom vaut… ou dont le prénom vaut… | Martin, Karim | personRepository.findByLastNameOrFirstName("Martin", "Karim") |findByLastNameOrFirstName(Martin, Karim) = [Person{id=2, firstName='Lea', lastName='Martin'}, Person{id=3, firstName='Karim', lastName='Benali'}]|
+| Person | les personnes d'au moins … ans | 30 | personRepository. findByAgeGreaterThanEqual(30));|findByAgeGreaterThanEqual(30) = [Person{id=1, firstName='Henri', lastName='Lamarque'}, Person{id=3, firstName='Karim', lastName='Benali'}]|
+| Person | les personnes actives | | personRepository.findByActive(true))|findByActive(true) = [Person{id=1, firstName='Henri', lastName='Lamarque'}, Person{id=2, firstName='Lea', lastName='Martin'}, Person{id=3, firstName='Karim', lastName='Benali'}, Person{id=4, firstName='Sofia', lastName='Rossi'}]|
+| Animal | les animaux d'une espèce, passée en objet | l'espèce Chat lue en base |  animalRepository.findAnimalsBySpecies(espece))|findAnimalsBySpecies(Chat) = [Animal{id=2, name='Mia'}, Animal{id=4, name='Nala'}, Animal{id=7, name='Tigrou'}]|
+| Animal | les animaux dont l'espèce a pour nom commun… | Lapin | animalRepository.findBySpeciesCommonName("Lapin") |findBySpeciesCommonName(Lapin) = [Animal{id=3, name='Caramel'}, Animal{id=6, name='Pomme'}]|
+| Animal | les animaux dont la couleur est dans une liste | Roux, Gris | animalRepository.findByColorIn(List.of("Roux", "Gris")) |findByColorIn(Roux, Gris) = [Animal{id=3, name='Caramel'}, Animal{id=6, name='Pomme'}]|
+| Animal | le nombre d'animaux d'un sexe | F | animalRepository.countBySex(Sex.F) |countBySex(F) = 3|
+
+
+## 4.
+Prédiction: Je pense qu'il y auras une jointure et qu'il affichera bien l'espèce
+
+```
+>>> findBySpeciesCommonName(Lapin) = [Animal{id=3, name='Caramel'}, Animal{id=6, name='Pomme'}]
+>>>  findAnimalsBySpecies(Chat) = [Animal{id=2, name='Mia'}, Animal{id=4, name='Nala'}, Animal{id=7, name='Tigrou'}]
+```
+
+## 5.
+
+| Repository | La question | JPQL | Ligne d'appel | Résultat |
+|------------|-------------|------|---------------|----------|
+| Species | toutes les espèces triées par nom commun | `SELECT s FROM Species s ORDER BY s.commonName` | speciesRepository.findAllOrderByCommonName() | [Species{id=1, commonName='Chat'}, Species{id=2, commonName='Chien'}, Species{id=3, commonName='Lapin'}] |
+| Species | nom commun LIKE motif | `SELECT s FROM Species s WHERE s.commonName LIKE :motif` | speciesRepository.findByCommonNameLike("C%") | [Species{id=1, commonName='Chat'}, Species{id=2, commonName='Chien'}] |
+| Person | âge entre deux bornes, trié par âge | `SELECT p FROM Person p WHERE p.age BETWEEN :min AND :max ORDER BY p.age` | personRepository.findByAgeEntre(25, 40) | [Person{id=4, firstName='Sofia', lastName='Rossi'}, Person{id=3, firstName='Karim', lastName='Benali'}] |
+
+## 6. 
+
+afficher("findByNameStartingWithNative(Ca)", animalRepository.findByNameStartingWithNative("Ca"));
+>>> findByNameStartingWithNative(Ca) = [Animal{id=3, name='Caramel'}
+
+## 7.
+Prédiction : l'application va démarrer mais la ligne comportant une erreur ne vas pas s'afficher ou vas retourner une erreur
+Vérification : l'application build bien mais ne démarre pas.
+Ligne qui nomme la faute (JPQL `s.commonNome`) :
+```
+Caused by: org.hibernate.query.sqm.UnknownPathException: Could not resolve attribute 'commonNome' of 'org.sebsy.bestioles.model.Species' [SELECT s FROM Species s WHERE s.commonNome LIKE :motif]
+```
+
+Faute dans la requête native (`nom` au lieu de `name`) : l'application démarre (`Started BestiolesApplication`), les 3 premières requêtes s'affichent, et l'erreur n'arrive qu'à l'exécution de `findByNameStartingWithNative` :
+```
+2026-12-04T14:40:24.700+01:00  WARN 21112 --- [bestioles] [  restartedMain] org.hibernate.orm.jdbc.error             : (conn=16) Unknown column 'nom' in 'WHERE'
+```
