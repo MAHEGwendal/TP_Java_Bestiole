@@ -668,3 +668,78 @@ Faute dans la requête native (`nom` au lieu de `name`) : l'application démarre
 ```
 2026-12-04T14:40:24.700+01:00  WARN 21112 --- [bestioles] [  restartedMain] org.hibernate.orm.jdbc.error             : (conn=16) Unknown column 'nom' in 'WHERE'
 ```
+
+## Approfondissement
+
+## 9.
+Prédiction : Spring Data trouvera le champ, car l'entité `Person` a bien un attribut Java `lastName` (colonne `lastname`).
+Vérification : `findByLastName("Martin")` démarre et répond :
+```
+Hibernate: select ... from person p1_0 where p1_0.lastname=?
+>>> findByLastName(Martin) = [Person{id=2, firstName='Lea', lastName='Martin'}]
+```
+Pour voir l'échec, test avec un nom faux `findByNom(String nom)`. Caused by le plus profond :
+```
+Caused by: org.springframework.data.core.PropertyReferenceException: No property 'nom' found for type 'Person'
+```
+Méthode retirée ensuite.
+Explication : Spring Data lit le nom de l'**attribut Java** (`lastName`), pas celui de la colonne SQL (`lastname`) ; ici les deux correspondent, donc ça marche, alors qu'un nom qui n'est pas un attribut (`nom`) fait échouer le démarrage.
+
+## 10.
+Requête dérivée :
+```java
+List<Animal> findBySexAndSpeciesCommonNameAndColorIsNotNull(Sex sex, String commonName);
+```
+@Query :
+```java
+@Query("SELECT a FROM Animal a WHERE a.sex = :sex AND a.species.commonName = :espece AND a.color IS NOT NULL")
+List<Animal> findMalesColores(@Param("sex") Sex sex, @Param("espece") String espece);
+```
+Appels avec `Sex.M`, `"Chien"` :
+```
+Hibernate: select a1_0.id,a1_0.color,a1_0.name,a1_0.sex,a1_0.species_id from animal a1_0 join species s1_0 on s1_0.id=a1_0.species_id where a1_0.sex=? and s1_0.common_name=? and a1_0.color is not null
+>>> findBySexAndSpeciesCommonNameAndColorIsNotNull(M, Chien) = [Animal{id=1, name='Rex'}]
+Hibernate: select a1_0.id,a1_0.color,a1_0.name,a1_0.sex,a1_0.species_id from animal a1_0 join species s1_0 on s1_0.id=a1_0.species_id where a1_0.sex=? and s1_0.common_name=? and a1_0.color is not null
+>>> findMalesColores(M, Chien) = [Animal{id=1, name='Rex'}]
+```
+Différence : aucune, les deux SQL sont identiques (même jointure, mêmes 3 conditions).
+Choix : je garderais la `@Query`, car à trois critères le nom dérivé devient trop long à lire, alors que la JPQL reste claire et me laisse donner un nom métier à la méthode.
+
+## 11.
+```java
+@Query("SELECT p FROM Person p WHERE :animal MEMBER OF p.animals")
+List<Person> findProprietaires(@Param("animal") Animal animal);
+```
+Appel : `personRepository.findProprietaires(animalRepository.findById(2).orElseThrow())` (Mia)
+```
+>>> findProprietaires(Mia) = [Person{id=2, firstName='Lea', lastName='Martin'}, Person{id=3, firstName='Karim', lastName='Benali'}]
+```
+
+## 12.
+Prédiction : 1 animal sans propriétaire : Caramel (aucune ligne avec animals_id=3 dans person_animals).
+```java
+@Query("SELECT a FROM Animal a WHERE NOT EXISTS (SELECT p FROM Person p WHERE a MEMBER OF p.animals)")
+List<Animal> findSansProprietaire();
+
+@Query("SELECT CASE WHEN COUNT(p) > 0 THEN true ELSE false END FROM Person p WHERE :animal MEMBER OF p.animals")
+boolean aUnProprietaire(@Param("animal") Animal animal);
+```
+```
+>>> findSansProprietaire() = [Animal{id=3, name='Caramel'}]
+>>> aUnProprietaire(Mia) = true
+>>> aUnProprietaire(Caramel) = false
+```
+Prédiction vérifiée.
+
+## 13.
+`member of` (étape 11) traduit en `exists` sur la table de jointure :
+```
+select p1_0.id,... from person p1_0 where exists(select 1 from person_animals a1_0 where p1_0.id=a1_0.person_id and a1_0.animals_id=?)
+```
+Animaux sans propriétaire (étape 12) :
+```
+select a1_0.id,a1_0.color,a1_0.name,a1_0.sex,a1_0.species_id from animal a1_0 where not exists(select p1_0.id from person p1_0 where exists(select 1 from person_animals a2_0 where p1_0.id=a2_0.person_id and a2_0.animals_id=a1_0.id))
+```
+- 2 sous-requêtes, imbriquées l'une dans l'autre : `not exists (… person … exists (… person_animals …))`.
+- La 1re (`not exists`) lit `person`, la 2e (`exists`, issue du `member of`) lit `person_animals`.
+- `person` apparaît parce que l'association n'est portée que par `Person.animals` : `Animal` ne connaît pas ses propriétaires, donc la JPQL doit partir de `Person` pour atteindre la table de jointure `person_animals`.
